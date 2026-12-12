@@ -2,6 +2,7 @@ import io
 import os
 import json
 import mimetypes
+from datetime import datetime
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -28,7 +29,7 @@ class UAEInvoice(BaseModel):
     supplier_name: str
     supplier_trn: str = Field(description="15-digit UAE Tax Registration Number, or 'N/A' if missing")
     invoice_number: str
-    invoice_date: str
+    invoice_date: str = Field(description="Invoice date strictly formatted as DD-MM-YYYY")
     currency: str = "AED"
     subtotal_aed: float
     vat_amount_aed: float
@@ -243,6 +244,7 @@ async def extract_invoice(file: UploadFile = File(...)):
         client = genai.Client(api_key=api_key)
         prompt = """
         Extract structured accounting fields from this UAE supplier tax invoice or receipt.
+        Format invoice_date strictly as DD-MM-YYYY (for example 12-12-2026 or 03-02-2026).
         If any text field like TRN or invoice number is not printed, return 'N/A'.
         Verify if the VAT amount equals 5% of the subtotal (within 0.05 AED rounding tolerance)
         and set vat_reconciled accordingly.
@@ -263,6 +265,15 @@ async def extract_invoice(file: UploadFile = File(...)):
         data = json.loads(response.text)
         raw_curr = str(data.get("currency", "AED")).strip().upper()
         data["currency"] = "AED" if raw_curr in {"", "AED", "DHS", "DH", "DIRHAM", "DIRHAMS", "د.إ", "N/A"} else raw_curr
+
+        raw_date = str(data.get("invoice_date", "")).strip()
+        for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%d %b %Y", "%d-%B-%Y", "%Y-%m-%d", "%Y/%m/%d", "%d.%m.%Y"):
+            try:
+                data["invoice_date"] = datetime.strptime(raw_date, fmt).strftime("%d-%m-%Y")
+                break
+            except ValueError:
+                pass
+
         clean_trn = "".join(ch for ch in str(data.get("supplier_trn", "")) if ch.isdigit())
         data["trn_valid"] = len(clean_trn) == 15 and clean_trn.startswith("10")
         expected_vat = round(data["subtotal_aed"] * 0.05, 2)
