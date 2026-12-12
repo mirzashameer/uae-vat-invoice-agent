@@ -107,7 +107,7 @@ async def home():
                 const fileInput = document.getElementById('invoiceFile');
                 const output = document.getElementById('output');
                 if (!fileInput.files.length) { output.textContent = "Please select an image or PDF invoice first."; return; }
-                output.textContent = "Processing invoice........";
+                output.textContent = "Processing invoice with Gemini AI...";
                 const formData = new FormData();
                 formData.append("file", fileInput.files[0]);
                 try {
@@ -159,8 +159,8 @@ async def home():
                 const headers = ["Date", "Supplier Name", "Supplier TRN", "TRN Valid", "Invoice Number", "Currency", "Subtotal (AED)", "VAT Amount (AED)", "Total (AED)", "VAT Reconciled"];
                 const rows = ledger.map(r => [
                     r.invoice_date,
-                    `"${String(r.supplier_name).replace(/"/g, '""')}"`,
-                    `"=""${r.supplier_trn}"""`,
+                    '"' + String(r.supplier_name).replace(/"/g, '""') + '"',
+                    '="' + String(r.supplier_trn) + '"',
                     r.trn_valid,
                     r.invoice_number,
                     r.currency,
