@@ -53,6 +53,7 @@ async def home():
             button { padding: 11px 18px; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; }
             .btn-primary { background: #238636; color: white; }
             .btn-primary:hover { background: #2ea043; }
+            .btn-primary:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
             .btn-secondary { background: #1f6feb; color: white; }
             .btn-secondary:hover { background: #388bfd; }
             .btn-secondary:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
@@ -68,12 +69,12 @@ async def home():
     <body>
         <div class="card">
             <h2>UAE VAT & Invoice Agent</h2>
-            <p style="color:#8b949e;">Upload any UAE supplier invoice or receipt photo (JPG, PNG, WEBP, HEIC, or PDF) to extract FTA TRN details, verify 5% UAE VAT, and build an exportable accounting ledger.</p>
+            <p style="color:#8b949e;">Upload 1 to 10 UAE supplier invoices or receipt photos (JPG, PNG, WEBP, HEIC, or PDF) to extract FTA TRN details, verify 5% UAE VAT, and build an exportable accounting ledger.</p>
             <div class="controls">
-                <input type="file" id="invoiceFile" accept="image/*,.pdf,.heic,.heif" />
-                <button class="btn-primary" onclick="uploadInvoice()">Extract & Reconcile VAT</button>
+                <input type="file" id="invoiceFile" accept="image/*,.pdf,.heic,.heif" multiple />
+                <button id="uploadBtn" class="btn-primary" onclick="uploadInvoices()">Extract & Reconcile VAT</button>
             </div>
-            <pre id="output">Awaiting invoice upload...</pre>
+            <pre id="output">Awaiting invoice upload (1 to 10 files)...</pre>
         </div>
 
         <div class="card">
@@ -95,7 +96,7 @@ async def home():
                     </tr>
                 </thead>
                 <tbody id="ledgerBody">
-                    <tr><td colspan="8" style="color:#8b949e; text-align:center;">No invoices extracted yet. Upload a receipt above to populate your ledger.</td></tr>
+                    <tr><td colspan="8" style="color:#8b949e; text-align:center;">No invoices extracted yet. Upload 1 to 10 receipts above to populate your ledger.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -103,31 +104,58 @@ async def home():
         <script>
             const ledger = [];
 
-            async function uploadInvoice() {
+            async function uploadInvoices() {
                 const fileInput = document.getElementById('invoiceFile');
                 const output = document.getElementById('output');
-                if (!fileInput.files.length) { output.textContent = "Please select an image or PDF invoice first."; return; }
-                output.textContent = "Processing invoice……………….";
-                const formData = new FormData();
-                formData.append("file", fileInput.files[0]);
-                try {
-                    const res = await fetch("/extract-invoice", { method: "POST", body: formData });
-                    const text = await res.text();
-                    try {
-                        const data = JSON.parse(text);
-                        if (!res.ok) {
-                            output.textContent = "Error (" + res.status + "): " + (data.detail || text);
-                            return;
-                        }
-                        output.textContent = JSON.stringify(data, null, 2);
-                        ledger.push(data);
-                        renderLedger();
-                    } catch {
-                        output.textContent = "Server Error (" + res.status + "): " + text;
-                    }
-                } catch (err) {
-                    output.textContent = "Network Error: " + err.message;
+                const uploadBtn = document.getElementById('uploadBtn');
+                const files = Array.from(fileInput.files);
+
+                if (files.length < 1) {
+                    output.textContent = "Please select at least 1 invoice or receipt file.";
+                    return;
                 }
+                if (files.length > 10) {
+                    output.textContent = "Maximum 10 files allowed per batch. You selected " + files.length + " files.";
+                    return;
+                }
+
+                uploadBtn.disabled = true;
+                const batchResults = [];
+
+                for (let i = 0; i < files.length; i++) {
+                    output.textContent = files.length === 1
+                        ? "Processing invoice………………."
+                        : "Processing invoice " + (i + 1) + " of " + files.length + " (" + files[i].name + ")……………….";
+
+                    const formData = new FormData();
+                    formData.append("file", files[i]);
+
+                    try {
+                        const res = await fetch("/extract-invoice", { method: "POST", body: formData });
+                        const text = await res.text();
+                        try {
+                            const data = JSON.parse(text);
+                            if (!res.ok) {
+                                batchResults.push({ file: files[i].name, error: data.detail || text });
+                            } else {
+                                ledger.push(data);
+                                batchResults.push(data);
+                                renderLedger();
+                            }
+                        } catch {
+                            batchResults.push({ file: files[i].name, error: "Server Error (" + res.status + "): " + text });
+                        }
+                    } catch (err) {
+                        batchResults.push({ file: files[i].name, error: "Network Error: " + err.message });
+                    }
+                }
+
+                output.textContent = JSON.stringify(
+                    batchResults.length === 1 ? batchResults[0] : batchResults,
+                    null,
+                    2
+                );
+                uploadBtn.disabled = false;
             }
 
             function renderLedger() {
