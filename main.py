@@ -200,7 +200,10 @@ async def home():
                 const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\\n");
                 const link = document.createElement("a");
                 link.setAttribute("href", encodeURI(csvContent));
-                link.setAttribute("download", "uae_vat_reconciled_ledger.csv");
+                const now = new Date();
+                const pad = n => String(n).padStart(2, "0");
+                const stamp = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+                link.setAttribute("download", `uae_vat_ledger_${stamp}.csv`);
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
@@ -258,6 +261,8 @@ async def extract_invoice(file: UploadFile = File(...)):
         )
 
         data = json.loads(response.text)
+        raw_curr = str(data.get("currency", "AED")).strip().upper()
+        data["currency"] = "AED" if raw_curr in {"", "AED", "DHS", "DH", "DIRHAM", "DIRHAMS", "د.إ", "N/A"} else raw_curr
         clean_trn = "".join(ch for ch in str(data.get("supplier_trn", "")) if ch.isdigit())
         data["trn_valid"] = len(clean_trn) == 15 and clean_trn.startswith("10")
         expected_vat = round(data["subtotal_aed"] * 0.05, 2)
