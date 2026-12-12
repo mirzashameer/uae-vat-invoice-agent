@@ -203,7 +203,7 @@ async def home():
                 link.setAttribute("href", encodeURI(csvContent));
                 const now = new Date();
                 const pad = n => String(n).padStart(2, "0");
-                const stamp = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+                const stamp = `${pad(now.getDate())}-${pad(now.getMonth()+1)}-${now.getFullYear()}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
                 link.setAttribute("download", `uae_vat_ledger_${stamp}.csv`);
                 document.body.appendChild(link);
                 link.click();
