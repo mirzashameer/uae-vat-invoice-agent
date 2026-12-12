@@ -62,7 +62,7 @@ async def home():
                 const fileInput = document.getElementById('invoiceFile');
                 const output = document.getElementById('output');
                 if (!fileInput.files.length) { output.textContent = "Please select an image or PDF invoice first."; return; }
-                output.textContent = "Processing invoice with Gemini AI...";
+                output.textContent = "Processing invoice......";
                 const formData = new FormData();
                 formData.append("file", fileInput.files[0]);
                 try {
