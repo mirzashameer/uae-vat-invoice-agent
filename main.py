@@ -1,15 +1,18 @@
+import io
 import os
 import json
 import mimetypes
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+from PIL import Image
+from pillow_heif import register_heif_opener
 from google import genai
 from google.genai import types
 
-app = FastAPI(title="UAE VAT & Invoice Reconciliation Agent")
+register_heif_opener()
 
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+app = FastAPI(title="UAE VAT & Invoice Reconciliation Agent")
 
 ALLOWED_MIME_TYPES = {
     "image/jpeg",
@@ -23,7 +26,7 @@ ALLOWED_MIME_TYPES = {
 
 class UAEInvoice(BaseModel):
     supplier_name: str
-    supplier_trn: str = Field(description="15-digit UAE Tax Registration Number")
+    supplier_trn: str = Field(description="15-digit UAE Tax Registration Number, or 'N/A' if missing")
     invoice_number: str
     invoice_date: str
     currency: str = "AED"
@@ -46,7 +49,7 @@ async def home():
             input[type=file], button { margin-top: 12px; display: block; width: 100%; padding: 10px; border-radius: 6px; }
             button { background: #238636; color: white; border: none; font-weight: 600; cursor: pointer; }
             button:hover { background: #2ea043; }
-            pre { background: #0d1117; padding: 16px; border-radius: 6px; border: 1px solid #30363d; overflow-x: auto; margin-top: 16px; }
+            pre { background: #0d1117; padding: 16px; border-radius: 6px; border: 1px solid #30363d; overflow-x: auto; margin-top: 16px; white-space: pre-wrap; }
         </style>
     </head>
     <body>
@@ -62,15 +65,19 @@ async def home():
                 const fileInput = document.getElementById('invoiceFile');
                 const output = document.getElementById('output');
                 if (!fileInput.files.length) { output.textContent = "Please select an image or PDF invoice first."; return; }
-                output.textContent = "Processing invoice......";
+                output.textContent = "Processing invoice with Gemini AI...";
                 const formData = new FormData();
                 formData.append("file", fileInput.files[0]);
                 try {
                     const res = await fetch("/extract-invoice", { method: "POST", body: formData });
-                    const data = await res.json();
-                    output.textContent = JSON.stringify(data, null, 2);
+                    const text = await res.text();
+                    try {
+                        output.textContent = JSON.stringify(JSON.parse(text), null, 2);
+                    } catch {
+                        output.textContent = "Server Error (" + res.status + "): " + text;
+                    }
                 } catch (err) {
-                    output.textContent = "Error: " + err.message;
+                    output.textContent = "Network Error: " + err.message;
                 }
             }
         </script>
@@ -80,6 +87,10 @@ async def home():
 
 @app.post("/extract-invoice", response_model=UAEInvoice)
 async def extract_invoice(file: UploadFile = File(...)):
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is not set in this terminal session.")
+
     mime_type = (file.content_type or "").lower()
     if not mime_type or mime_type == "application/octet-stream":
         guessed_type, _ = mimetypes.guess_type(file.filename or "")
@@ -93,26 +104,37 @@ async def extract_invoice(file: UploadFile = File(...)):
 
     file_bytes = await file.read()
 
-    prompt = """
-    Extract structured accounting fields from this UAE supplier tax invoice or receipt.
-    Verify if the VAT amount equals 5% of the subtotal (within 0.05 AED rounding tolerance)
-    and set vat_reconciled accordingly.
-    """
+    if mime_type in {"image/heic", "image/heif"}:
+        img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=92)
+        file_bytes = buf.getvalue()
+        mime_type = "image/jpeg"
 
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[
-            types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
-            prompt,
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=UAEInvoice,
-            temperature=0.0,
-        ),
-    )
+    try:
+        client = genai.Client(api_key=api_key)
+        prompt = """
+        Extract structured accounting fields from this UAE supplier tax invoice or receipt.
+        If any text field like TRN or invoice number is not printed, return 'N/A'.
+        Verify if the VAT amount equals 5% of the subtotal (within 0.05 AED rounding tolerance)
+        and set vat_reconciled accordingly.
+        """
 
-    data = json.loads(response.text)
-    expected_vat = round(data["subtotal_aed"] * 0.05, 2)
-    data["vat_reconciled"] = abs(data["vat_amount_aed"] - expected_vat) <= 0.05
-    return data
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=[
+                types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=UAEInvoice,
+            ),
+        )
+
+        data = json.loads(response.text)
+        expected_vat = round(data["subtotal_aed"] * 0.05, 2)
+        data["vat_reconciled"] = abs(data["vat_amount_aed"] - expected_vat) <= 0.05
+        return data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Extraction failed: {str(e)}")
