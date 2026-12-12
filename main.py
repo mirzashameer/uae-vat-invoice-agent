@@ -1,5 +1,6 @@
 import os
 import json
+import mimetypes
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -9,6 +10,16 @@ from google.genai import types
 app = FastAPI(title="UAE VAT & Invoice Reconciliation Agent")
 
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+
+ALLOWED_MIME_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "application/pdf",
+}
 
 class UAEInvoice(BaseModel):
     supplier_name: str
@@ -41,8 +52,8 @@ async def home():
     <body>
         <div class="card">
             <h2>UAE VAT & Invoice Reconciliation Agent</h2>
-            <p>Upload a UAE supplier tax invoice (JPEG, PNG, or PDF) to extract TRN, validate 5% UAE VAT, and generate structured accounting JSON.</p>
-            <input type="file" id="invoiceFile" accept=".jpg,.jpeg,.png,.pdf" />
+            <p>Upload any UAE supplier invoice or receipt photo (JPG, PNG, WEBP, HEIC, or PDF) to extract TRN, validate 5% UAE VAT, and generate structured accounting JSON.</p>
+            <input type="file" id="invoiceFile" accept="image/*,.pdf,.heic,.heif" />
             <button onclick="uploadInvoice()">Extract & Reconcile VAT</button>
             <pre id="output">Awaiting invoice upload...</pre>
         </div>
@@ -50,7 +61,7 @@ async def home():
             async function uploadInvoice() {
                 const fileInput = document.getElementById('invoiceFile');
                 const output = document.getElementById('output');
-                if (!fileInput.files.length) { output.textContent = "Please select an invoice file first."; return; }
+                if (!fileInput.files.length) { output.textContent = "Please select an image or PDF invoice first."; return; }
                 output.textContent = "Processing invoice with Gemini AI...";
                 const formData = new FormData();
                 formData.append("file", fileInput.files[0]);
@@ -69,13 +80,21 @@ async def home():
 
 @app.post("/extract-invoice", response_model=UAEInvoice)
 async def extract_invoice(file: UploadFile = File(...)):
-    if file.content_type not in ["image/jpeg", "image/png", "application/pdf"]:
-        raise HTTPException(status_code=400, detail="Upload a JPEG, PNG, or PDF invoice.")
+    mime_type = (file.content_type or "").lower()
+    if not mime_type or mime_type == "application/octet-stream":
+        guessed_type, _ = mimetypes.guess_type(file.filename or "")
+        mime_type = (guessed_type or "").lower()
+
+    if mime_type not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type ({mime_type}). Upload a JPG, PNG, WEBP, HEIC image or PDF."
+        )
 
     file_bytes = await file.read()
 
     prompt = """
-    Extract structured accounting fields from this UAE supplier tax invoice.
+    Extract structured accounting fields from this UAE supplier tax invoice or receipt.
     Verify if the VAT amount equals 5% of the subtotal (within 0.05 AED rounding tolerance)
     and set vat_reconciled accordingly.
     """
@@ -83,7 +102,7 @@ async def extract_invoice(file: UploadFile = File(...)):
     response = client.models.generate_content(
         model="gemini-2.5-flash",
         contents=[
-            types.Part.from_bytes(data=file_bytes, mime_type=file.content_type),
+            types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
             prompt,
         ],
         config=types.GenerateContentConfig(
