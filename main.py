@@ -1,0 +1,99 @@
+import os
+import json
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+from google import genai
+from google.genai import types
+
+app = FastAPI(title="UAE VAT & Invoice Reconciliation Agent")
+
+client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+
+class UAEInvoice(BaseModel):
+    supplier_name: str
+    supplier_trn: str = Field(description="15-digit UAE Tax Registration Number")
+    invoice_number: str
+    invoice_date: str
+    currency: str = "AED"
+    subtotal_aed: float
+    vat_amount_aed: float
+    total_aed: float
+    vat_reconciled: bool = Field(description="True if vat_amount_aed is 5% of subtotal_aed")
+
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    return """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>UAE VAT & Invoice Reconciliation Agent</title>
+        <style>
+            body { font-family: -apple-system, sans-serif; max-width: 680px; margin: 40px auto; padding: 20px; background: #0d1117; color: #e6edf3; }
+            .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 24px; }
+            h2 { margin-top: 0; color: #58a6ff; }
+            input[type=file], button { margin-top: 12px; display: block; width: 100%; padding: 10px; border-radius: 6px; }
+            button { background: #238636; color: white; border: none; font-weight: 600; cursor: pointer; }
+            button:hover { background: #2ea043; }
+            pre { background: #0d1117; padding: 16px; border-radius: 6px; border: 1px solid #30363d; overflow-x: auto; margin-top: 16px; }
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <h2>UAE VAT & Invoice Reconciliation Agent</h2>
+            <p>Upload a UAE supplier tax invoice (JPEG, PNG, or PDF) to extract TRN, validate 5% UAE VAT, and generate structured accounting JSON.</p>
+            <input type="file" id="invoiceFile" accept=".jpg,.jpeg,.png,.pdf" />
+            <button onclick="uploadInvoice()">Extract & Reconcile VAT</button>
+            <pre id="output">Awaiting invoice upload...</pre>
+        </div>
+        <script>
+            async function uploadInvoice() {
+                const fileInput = document.getElementById('invoiceFile');
+                const output = document.getElementById('output');
+                if (!fileInput.files.length) { output.textContent = "Please select an invoice file first."; return; }
+                output.textContent = "Processing invoice with Gemini AI...";
+                const formData = new FormData();
+                formData.append("file", fileInput.files[0]);
+                try {
+                    const res = await fetch("/extract-invoice", { method: "POST", body: formData });
+                    const data = await res.json();
+                    output.textContent = JSON.stringify(data, null, 2);
+                } catch (err) {
+                    output.textContent = "Error: " + err.message;
+                }
+            }
+        </script>
+    </body>
+    </html>
+    """
+
+@app.post("/extract-invoice", response_model=UAEInvoice)
+async def extract_invoice(file: UploadFile = File(...)):
+    if file.content_type not in ["image/jpeg", "image/png", "application/pdf"]:
+        raise HTTPException(status_code=400, detail="Upload a JPEG, PNG, or PDF invoice.")
+
+    file_bytes = await file.read()
+
+    prompt = """
+    Extract structured accounting fields from this UAE supplier tax invoice.
+    Verify if the VAT amount equals 5% of the subtotal (within 0.05 AED rounding tolerance)
+    and set vat_reconciled accordingly.
+    """
+
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[
+            types.Part.from_bytes(data=file_bytes, mime_type=file.content_type),
+            prompt,
+        ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=UAEInvoice,
+            temperature=0.0,
+        ),
+    )
+
+    data = json.loads(response.text)
+    expected_vat = round(data["subtotal_aed"] * 0.05, 2)
+    data["vat_reconciled"] = abs(data["vat_amount_aed"] - expected_vat) <= 0.05
+    return data
