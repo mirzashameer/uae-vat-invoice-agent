@@ -1,25 +1,53 @@
 # UAE VAT & Invoice Agent
 
-An AI-powered accounting automation and UAE Federal Tax Authority (FTA) compliance tool built with **FastAPI**, **Pydantic**, and **Gemini 3.5 Flash-Lite**.
+An automated accounting ingestion and **UAE Federal Tax Authority (FTA)** compliance verification engine built with **FastAPI**, **Pydantic**, and structured vision extraction. Designed to eliminate manual supplier bill entry and catch 5% VAT or Tax Registration Number (TRN) discrepancies before ERP import.
 
-## What It Does
-- **Multi-Format Receipt & Invoice Ingestion:** Accepts supplier invoices and mobile photos (JPG, PNG, WEBP, PDF, and Apple HEIC images with automatic in-memory JPEG conversion).
-- **FTA Tax Registration Number (TRN) Validation:** Extracts the supplier's 15-digit UAE TRN and validates active FTA prefixes (100-109 series, 15 digits) while flagging missing or malformed numbers.
-- **Deterministic 5% UAE VAT Reconciliation:** Independently verifies whether the printed VAT amount matches 5% of the subtotal within a 0.05 AED rounding tolerance before logging input VAT.
-- **One-Click ERP / Excel Export:** Accumulates verified invoices in a live session ledger and exports clean CSV files ready for **Odoo**, **Zoho Books**, or **Microsoft Excel**.
+![UAE VAT & Invoice Agent Demo](assets/demo-ledger.png)
+
+## Key Capabilities
+
+- **Multi-Format Document Ingestion:** Supports batch uploads (1 to 10 files) across `JPG`, `PNG`, `WEBP`, `PDF`, and Apple mobile `.heic` / `.heif` receipts with automatic in-memory RGB/JPEG conversion.
+- **UAE FTA TRN Validation:** Extracts the supplier 15-digit Tax Registration Number and validates UAE series compliance (`10x` 15-digit format check), flagging missing or malformed TRNs before input VAT is claimed.
+- **Deterministic 5% UAE VAT Reconciliation:** Recalculates expected 5% UAE VAT (`subtotal * 0.05`) and verifies mathematical alignment within a `0.05 AED` rounding tolerance.
+- **Strict Accounting Data Normalization:** Normalizes regional currency variations (`Dhs`, `DH`, `Dirhams`) to ISO `AED`, enforces `DD-MM-YYYY` invoice dates, and preserves full 15-digit TRNs in CSV exports.
+- **One-Click ERP / Accounting Export:** Accumulates verified invoices in a live **Reconciled Session Ledger** and downloads timestamped `.csv` files (`uae_vat_ledger_DD-MM-YYYY_HH-MM-SS.csv`) ready for **Odoo**, **Zoho Books**, or **Microsoft Excel**.
+
+## System Architecture
+
+```text
+Supplier Receipt / Invoice (JPG, PNG, WEBP, HEIC, PDF)
+                       |
+                       v
+       FastAPI Ingestion Endpoint (MIME & HEIC -> JPEG)
+                       |
+                       v
+     Structured Schema Extraction (Pydantic JSON)
+                       |
+                       v
+  Deterministic UAE FTA Compliance Layer
+  - ISO Currency Normalization (-> AED)
+  - Date Standardization (-> DD-MM-YYYY)
+  - 15-Digit UAE TRN Check (10x Prefix)
+  - 5% VAT Math Audit (+/- 0.05 AED Tolerance)
+                       |
+                       v
+Live Session Ledger UI --> Timestamped CSV Export (Odoo / Excel)
+
+```
 
 ## Tech Stack
-- **Backend:** Python, FastAPI, Uvicorn, Pydantic
-- **Vision & Structured Extraction:** Google GenAI SDK (gemini-3.5-flash-lite with JSON Schema enforcement)
-- **Image Processing:** Pillow, pillow-heif
+- **Backend & API:** Python 3, FastAPI, Uvicorn, Pydantic
+- **Image Processing:** Pillow, `pillow-heif`
+- **Frontend:** Vanilla HTML5, CSS3, JavaScript
 
-## Quickstart
-    git clone https://github.com/mirzashameer/uae-vat-invoice-agent.git
-    cd uae-vat-invoice-agent
-    python3 -m venv venv
-    source venv/bin/activate
-    pip install -r requirements.txt
-    export GEMINI_API_KEY="your_api_key_here"
-    uvicorn main:app --reload
+## Local Quickstart
+```bash
+git clone https://github.com/mirzashameer/uae-vat-invoice-agent.git
+cd uae-vat-invoice-agent
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+export GEMINI_API_KEY="your_api_key_here"
+uvicorn main:app --reload
 
-Open http://127.0.0.1:8000 in your browser to upload UAE invoices and export your reconciled VAT ledger.
+```
