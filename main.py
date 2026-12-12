@@ -160,7 +160,7 @@ async def home():
                 const rows = ledger.map(r => [
                     r.invoice_date,
                     `"${String(r.supplier_name).replace(/"/g, '""')}"`,
-                    r.supplier_trn,
+                    `"=""${r.supplier_trn}"""`,
                     r.trn_valid,
                     r.invoice_number,
                     r.currency,
