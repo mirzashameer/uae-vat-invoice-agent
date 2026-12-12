@@ -60,8 +60,8 @@ async def home():
             table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
             th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #30363d; }
             th { color: #8b949e; font-weight: 600; }
-            .badge-ok { background: rgba(46, 160, 67, 0.15); color: #3fb950; border: 1px solid rgba(46, 160, 67, 0.4); padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
-            .badge-warn { background: rgba(248, 81, 73, 0.15); color: #f85149; border: 1px solid rgba(248, 81, 73, 0.4); padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+            .badge-ok { background: rgba(46, 160, 67, 0.15); color: #3fb950; border: 1px solid rgba(46, 160, 67, 0.4); padding: 4px 10px; border-radius: 999px; white-space: nowrap; display: inline-block; font-size: 11px; font-weight: 600; }
+            .badge-warn { background: rgba(248, 81, 73, 0.15); color: #f85149; border: 1px solid rgba(248, 81, 73, 0.4); padding: 4px 10px; border-radius: 999px; white-space: nowrap; display: inline-block; font-size: 11px; font-weight: 600; }
             .summary-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
         </style>
     </head>
