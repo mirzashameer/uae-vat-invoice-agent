@@ -1,4 +1,4 @@
-# UAE VAT & Invoice Reconciliation Agent
+# UAE VAT & Invoice Agent
 
 An AI-powered accounting automation and UAE Federal Tax Authority (FTA) compliance tool built with **FastAPI**, **Pydantic**, and **Gemini 3.5 Flash-Lite**.
 

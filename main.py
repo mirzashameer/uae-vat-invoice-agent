@@ -12,7 +12,7 @@ from google.genai import types
 
 register_heif_opener()
 
-app = FastAPI(title="UAE VAT & Invoice Reconciliation Agent")
+app = FastAPI(title="UAE VAT & Invoice Agent")
 
 ALLOWED_MIME_TYPES = {
     "image/jpeg",
@@ -42,7 +42,7 @@ async def home():
     <!DOCTYPE html>
     <html>
     <head>
-        <title>UAE VAT & Invoice Reconciliation Agent</title>
+        <title>UAE VAT & Invoice Agent</title>
         <style>
             body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 920px; margin: 36px auto; padding: 20px; background: #0d1117; color: #e6edf3; }
             .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 24px; margin-bottom: 20px; }
@@ -67,7 +67,7 @@ async def home():
     </head>
     <body>
         <div class="card">
-            <h2>UAE VAT & Invoice Reconciliation Agent</h2>
+            <h2>UAE VAT & Invoice Agent</h2>
             <p style="color:#8b949e;">Upload any UAE supplier invoice or receipt photo (JPG, PNG, WEBP, HEIC, or PDF) to extract FTA TRN details, verify 5% UAE VAT, and build an exportable accounting ledger.</p>
             <div class="controls">
                 <input type="file" id="invoiceFile" accept="image/*,.pdf,.heic,.heif" />
